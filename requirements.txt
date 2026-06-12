@@ -1,0 +1,19 @@
+# Python 3.12.12
+# Instalacion: pip install -r requirements.txt
+
+psycopg2-binary==2.9.10    # Conector PostgreSQL (binary = sin compilar libpq)
+pypdf==5.1.0               # Leer PDFs
+requests==2.32.3           # Llamadas HTTP a Ollama
+fpdf2
+cryptography
+duckduckgo-search
+ddgs 
+httpx 
+beautifulsoup4
+anthropic 
+reportlab 
+matplotlib 
+pytesseract 
+pdf2image 
+Pillow
+fastapi 
