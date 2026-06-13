@@ -12,7 +12,7 @@ import requests
 import pypdf
 from config import DB_URL, EMBEDDING_BACKEND, EMBED_MODEL, OLLAMA_URL
 
-DOCS_DIR      = "knowlegde/documets/"
+DOCS_DIR      = os.getenv("RAG_DOCS_DIR", "documents")
 CHUNK_SIZE    = 600
 CHUNK_OVERLAP = 80
 
@@ -133,17 +133,34 @@ def embed(text: str) -> list[float]:
     for attempt in range(3):
         try:
             r = requests.post(
-                f"{OLLAMA_URL}/api/embeddings",
-                json={"model": EMBED_MODEL, "prompt": text},
+                f"{OLLAMA_URL}/api/embed",
+                json={"model": EMBED_MODEL, "input": text},
                 timeout=60,
             )
+            if r.status_code == 404 and not _is_missing_model(r.text):
+                r = requests.post(
+                    f"{OLLAMA_URL}/api/embeddings",
+                    json={"model": EMBED_MODEL, "prompt": text},
+                    timeout=60,
+                )
+            if r.status_code == 404 and _is_missing_model(r.text):
+                raise RuntimeError(
+                    f"Modelo de embeddings no encontrado: {EMBED_MODEL}. "
+                    f"Ejecuta: ollama pull {EMBED_MODEL}"
+                )
             r.raise_for_status()
-            return r.json()["embedding"]
+            data = r.json()
+            return data["embeddings"][0] if "embeddings" in data else data["embedding"]
         except Exception as e:
             if attempt == 2:
                 raise
             warn(f"Reintento embed ({attempt+1}/3): {e}")
             time.sleep(2)
+
+
+def _is_missing_model(response_text: str) -> bool:
+    text = response_text.lower()
+    return "model " in text and "not found" in text
 
 
 # -- Extracción de texto
@@ -269,6 +286,51 @@ def ingest_file(conn, file_path: str) -> int:
     ok(f"{inserted} chunks insertados en PostgreSQL")
     separador()
     return inserted
+
+
+def ingest_document_path(path: str) -> dict:
+    """Indexa un archivo o carpeta de documentos en knowledge_chunks."""
+    target = os.path.abspath(path)
+    if not os.path.exists(target):
+        raise FileNotFoundError(target)
+
+    try:
+        pull_model_if_needed(EMBED_MODEL)
+    except Exception as e:
+        raise RuntimeError(f"No se puede conectar a Ollama: {e}") from e
+
+    conn = psycopg2.connect(DB_URL)
+    supported = (".pdf", ".txt", ".md")
+    if os.path.isfile(target):
+        files = [target]
+    else:
+        files = [
+            os.path.join(target, name)
+            for name in sorted(os.listdir(target))
+            if name.endswith(supported)
+        ]
+
+    total_docs = 0
+    total_chunks = 0
+    try:
+        for file_path in files:
+            try:
+                n = ingest_file(conn, file_path)
+                if n > 0:
+                    total_docs += 1
+                    total_chunks += n
+            except Exception:
+                conn.rollback()
+                raise
+    finally:
+        conn.close()
+
+    return {
+        "ok": True,
+        "path": target,
+        "documents_indexed": total_docs,
+        "chunks_indexed": total_chunks,
+    }
 
 
 # -- Utilidades Ollama

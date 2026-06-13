@@ -4,16 +4,16 @@ services:
     image: pgvector/pgvector:pg16
     container_name: rag_postgres
     environment:
-      POSTGRES_DB: rag_agent
+      POSTGRES_DB: rag_prueba
       POSTGRES_USER: raguser
       POSTGRES_PASSWORD: ragpass
     ports:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
-      - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
     healthcheck:
-      test: [ "CMD-SHELL", "pg_isready -U raguser -d rag_agent" ]
+      test: [ "CMD-SHELL", "pg_isready -U raguser -d rag_prueba" ]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -25,7 +25,9 @@ services:
       - "11434:11434"
     volumes:
       - ollama_data:/root/.ollama
-    # GPU usage
+    runtime: nvidia           # ← LÍNEA IMPORTANTE 1: Forzar runtime NVIDIA
+    environment:
+      - CUDA_VISIBLE_DEVICES=0  # ← LÍNEA IMPORTANTE 2: Forzar uso de GPU 0
     deploy:
       resources:
         reservations:
@@ -33,7 +35,7 @@ services:
             - driver: nvidia
               count: all
               capabilities: [ gpu ]
-
+              
 volumes:
   pgdata:
   ollama_data:

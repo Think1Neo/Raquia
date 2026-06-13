@@ -17,3 +17,5 @@ pytesseract
 pdf2image 
 Pillow
 fastapi 
+mcp>=1.0.0
+asyncpg
